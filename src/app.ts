@@ -2,6 +2,7 @@ import express, { type Request, type Response, type NextFunction } from "express
 import { ZodError } from "zod";
 import { getPool } from "./db/pool.js";
 import { createAuthRouter } from "./routes/authRoutes.js";
+import { createCommerceRouter } from "./routes/commerceRoutes.js";
 import { AppError } from "./services/errors.js";
 
 export function createApp() {
@@ -18,6 +19,7 @@ export function createApp() {
   });
 
   app.use("/api", createAuthRouter());
+  app.use("/api", createCommerceRouter());
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof AppError) {
