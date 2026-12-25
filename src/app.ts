@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { getPool } from "./db/pool.js";
 import { createAuthRouter } from "./routes/authRoutes.js";
 import { createCommerceRouter } from "./routes/commerceRoutes.js";
+import { createChatRouter } from "./routes/chatRoutes.js";
 import { createMcpRouter } from "./mcp/mcpRouter.js";
 import { AppError } from "./services/errors.js";
 
@@ -21,6 +22,7 @@ export function createApp() {
 
   app.use("/api", createAuthRouter());
   app.use("/api", createCommerceRouter());
+  app.use("/api", createChatRouter());
   app.use(createMcpRouter());
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
