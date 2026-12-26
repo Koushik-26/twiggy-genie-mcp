@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildRecentToolResultMessage } from "./toolHistory.js";
+import { buildRecentToolResultContext } from "./toolHistory.js";
 
-describe("buildRecentToolResultMessage", () => {
+describe("buildRecentToolResultContext", () => {
   it("keeps only dish and order references in hidden model history", () => {
-    const message = buildRecentToolResultMessage([
+    const context = buildRecentToolResultContext([
       [
         {
           name: "search_restaurants",
@@ -37,12 +37,11 @@ describe("buildRecentToolResultMessage", () => {
       ],
     ]);
 
-    expect(message?.role).toBe("system");
-    expect(message?.content).toBe(
+    expect(context).toBe(
       '[{"confirmation_id":"confirm-123"},{"dish_id":"D0001","name":"Mysore Masala Dosa"},{"order_id":"order-456"},{"dish_id":"D0002","name":"Chettinad Chicken"}]'
     );
-    expect(message?.content).not.toContain("description");
-    expect(message?.content).not.toContain("Do not include");
+    expect(context).not.toContain("description");
+    expect(context).not.toContain("Do not include");
   });
 
   it("limits the compact history to the latest 30 references", () => {
@@ -51,8 +50,8 @@ describe("buildRecentToolResultMessage", () => {
       return { output: { dish_id: id, name: `Dish ${index + 1}` } };
     });
 
-    const message = buildRecentToolResultMessage([calls]);
-    const references = JSON.parse(message?.content ?? "[]") as Array<{
+    const context = buildRecentToolResultContext([calls]);
+    const references = JSON.parse(context ?? "[]") as Array<{
       dish_id: string;
       name: string;
     }>;

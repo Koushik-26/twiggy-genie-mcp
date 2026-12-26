@@ -1,5 +1,3 @@
-import type { ModelMessage } from "ai";
-
 type ToolReference = {
   dish_id?: string;
   name?: string;
@@ -49,9 +47,9 @@ function collectReferences(
   }
 }
 
-export function buildRecentToolResultMessage(
+export function buildRecentToolResultContext(
   toolCallHistory: readonly unknown[]
-): ModelMessage | null {
+): string | null {
   const references: ToolReference[] = [];
   for (const historyEntry of toolCallHistory) {
     if (!Array.isArray(historyEntry)) continue;
@@ -62,5 +60,5 @@ export function buildRecentToolResultMessage(
 
   const recentReferences = references.slice(-30);
   if (recentReferences.length === 0) return null;
-  return { role: "system", content: JSON.stringify(recentReferences) };
+  return JSON.stringify(recentReferences);
 }

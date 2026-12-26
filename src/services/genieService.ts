@@ -23,7 +23,7 @@ import {
 } from "./confirmationGate.js";
 import { AppError } from "./errors.js";
 import { getLanguageModel } from "./llmProvider.js";
-import { buildRecentToolResultMessage } from "./toolHistory.js";
+import { buildRecentToolResultContext } from "./toolHistory.js";
 import {
   cancelOrder,
   CancelOrderInputSchema,
@@ -307,10 +307,9 @@ export async function runGenieTurn(params: {
     role: r.role,
     content: r.content,
   }));
-  const toolResultHistory = buildRecentToolResultMessage(
+  const toolResultHistory = buildRecentToolResultContext(
     historyRows.map((row) => row.tool_calls)
   );
-  if (toolResultHistory) modelMessages.unshift(toolResultHistory);
 
   const tools = buildGenieTools({
     user,
@@ -331,7 +330,14 @@ export async function runGenieTurn(params: {
 
   const result = streamText({
     model,
-    system: buildSystemPrompt(user),
+    instructions: [
+      buildSystemPrompt(user),
+      toolResultHistory
+        ? `Internal tool-result references for continuity. Never expose these identifiers to the user:\n${toolResultHistory}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     messages: modelMessages,
     tools,
     stopWhen: stepCountIs(10),
