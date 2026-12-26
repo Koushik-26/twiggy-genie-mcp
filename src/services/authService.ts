@@ -337,31 +337,60 @@ export async function updateProfile(
   const nextBudget =
     patch.budget !== undefined ? patch.budget : current.budget;
 
-  const { rows } = await getPool().query<UserRow>(
-    `UPDATE users
-        SET name = $2,
-            city = $3,
-            address = $4,
-            lat = $5,
-            lng = $6,
-            diet = $7,
-            allergens = $8::text[],
-            budget = $9,
-            updated_at = NOW()
-      WHERE id = $1
-      RETURNING id, email, password_hash, name, city, address, lat, lng, diet, allergens, budget, is_eval`,
-    [
-      userId,
-      nextName,
-      nextCity,
-      nextAddress,
-      nextLat,
-      nextLng,
-      nextDiet,
-      nextAllergens,
-      nextBudget,
-    ]
-  );
+  const cityChanged = nextCity !== current.city;
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<UserRow>(
+      `UPDATE users
+          SET name = $2,
+              city = $3,
+              address = $4,
+              lat = $5,
+              lng = $6,
+              diet = $7,
+              allergens = $8::text[],
+              budget = $9,
+              updated_at = NOW()
+        WHERE id = $1
+        RETURNING id, email, password_hash, name, city, address, lat, lng, diet, allergens, budget, is_eval`,
+      [
+        userId,
+        nextName,
+        nextCity,
+        nextAddress,
+        nextLat,
+        nextLng,
+        nextDiet,
+        nextAllergens,
+        nextBudget,
+      ]
+    );
+    if (rows.length === 0) {
+      throw new AppError(404, "NOT_FOUND", "User not found.");
+    }
 
-  return toPublicUser(rows[0]);
+    if (cityChanged) {
+      await client.query(
+        "INSERT INTO carts (user_id, restaurant_id, version) VALUES ($1, NULL, 0) ON CONFLICT (user_id) DO NOTHING",
+        [userId]
+      );
+      await client.query("SELECT user_id FROM carts WHERE user_id = $1 FOR UPDATE", [
+        userId,
+      ]);
+      await client.query("DELETE FROM cart_items WHERE user_id = $1", [userId]);
+      await client.query(
+        "UPDATE carts SET restaurant_id = NULL, version = version + 1, updated_at = NOW() WHERE user_id = $1",
+        [userId]
+      );
+    }
+
+    await client.query("COMMIT");
+    return toPublicUser(rows[0]);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }

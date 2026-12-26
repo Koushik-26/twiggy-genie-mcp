@@ -4,7 +4,13 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createApp } from "../app.js";
 import { getPool, closePool } from "../db/pool.js";
 import { runMigrations } from "../db/migrate.js";
-import { authenticateBearerToken, hashBearerToken } from "./authService.js";
+import {
+  authenticateBearerToken,
+  createEvalToken,
+  hashBearerToken,
+} from "./authService.js";
+import { seedDatabase } from "../db/seed.js";
+import { addToCart, viewCart } from "./cartService.js";
 import { CITY_DEFAULTS } from "./cityDefaults.js";
 
 describe("M2: signup/login, profile, and POST /api/eval/token", () => {
@@ -14,6 +20,12 @@ describe("M2: signup/login, profile, and POST /api/eval/token", () => {
 
   beforeAll(async () => {
     await runMigrations();
+    const { rows } = await getPool().query<{ count: string }>(
+      "SELECT COUNT(*)::text AS count FROM restaurants"
+    );
+    if (Number(rows[0].count) < 120) {
+      await seedDatabase();
+    }
     const app = createApp();
     server = await new Promise<http.Server>((resolve) => {
       const s = app.listen(0, "127.0.0.1", () => resolve(s));
@@ -246,6 +258,39 @@ describe("M2: signup/login, profile, and POST /api/eval/token", () => {
       user: { budget: number | null };
     };
     expect(cleared.user.budget).toBeNull();
+  });
+
+  it("clears the cart and applies the new city delivery location on city change", async () => {
+    const { token } = await createEvalToken({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+    });
+    const originalUser = await authenticateBearerToken(token);
+    createdUserIds.push(originalUser.id);
+    await addToCart(originalUser, { dish_id: "D0001", quantity: 1 });
+
+    const updateRes = await fetch(`${baseUrl}/api/profile`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ city: "Pune" }),
+    });
+    expect(updateRes.status).toBe(200);
+    const updated = (await updateRes.json()) as {
+      user: { city: string; address: string; lat: number; lng: number };
+    };
+    expect(updated.user.city).toBe("Pune");
+    expect(updated.user.address).toBe(CITY_DEFAULTS.pune.address);
+    expect(updated.user.lat).toBe(CITY_DEFAULTS.pune.lat);
+    expect(updated.user.lng).toBe(CITY_DEFAULTS.pune.lng);
+
+    const refreshedUser = await authenticateBearerToken(token);
+    const cart = await viewCart(refreshedUser);
+    expect(cart.cart.items).toHaveLength(0);
+    expect(cart.cart.restaurant).toBeNull();
   });
 
   it("POST /api/eval/token matches BRIEF.md contract: fresh user each call, usable as MCP bearer", async () => {

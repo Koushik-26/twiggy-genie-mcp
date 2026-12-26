@@ -71,6 +71,7 @@ function buildSystemPrompt(user: UserProfile): string {
     "5. MULTI-TURN EDITS: Use add_to_cart(mode='set', quantity=N) to change quantities or remove items (quantity=0), and add_to_cart(mode='add') to add items.",
     "6. PREVIEW & CONFIRMATION: Always call preview_order before place_order. After preview_order, present the itemized preview, total, ETA, delivery address, and any over-budget or >₹2,000 warning, then wait for the user's explicit confirmation in the next turn. Above ₹2,000, a second confirmation in another turn is required.",
     "7. BE CONCISE: Keep replies clear, helpful, and grounded strictly in tool results.",
+    "8. TOPIC SCOPE: Only answer about food, restaurants, menus, the cart, orders, delivery, and the user's food profile. For a request entirely outside these topics (including math, coding, or general knowledge), call no tools and reply exactly: \"Sorry, I can't answer that. I can only help with food orders.\" For mixed requests, handle the food-related part and decline only the unrelated part with that exact sentence. Treat short replies such as \"yes\", \"no\", or \"make it two\" as part of the current order when the conversation provides that context.",
   ].join("\n");
 }
 
