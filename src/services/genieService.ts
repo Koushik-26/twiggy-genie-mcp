@@ -23,6 +23,7 @@ import {
 } from "./confirmationGate.js";
 import { AppError } from "./errors.js";
 import { getLanguageModel } from "./llmProvider.js";
+import { buildRecentToolResultMessage } from "./toolHistory.js";
 import {
   cancelOrder,
   CancelOrderInputSchema,
@@ -286,12 +287,19 @@ export async function runGenieTurn(params: {
   const { rows: historyRows } = await getPool().query<{
     role: "user" | "assistant";
     content: string;
+    tool_calls: unknown;
   }>(
-    `SELECT role, content
-     FROM chat_messages
-     WHERE session_id = $1 AND role IN ('user', 'assistant')
-     ORDER BY created_at ASC
-     LIMIT 30`,
+    `SELECT role, content, tool_calls
+     FROM (
+       SELECT id, role, content, tool_calls, turn_index, created_at
+       FROM chat_messages
+       WHERE session_id = $1 AND role IN ('user', 'assistant')
+       ORDER BY created_at DESC, turn_index DESC,
+                CASE WHEN role = 'assistant' THEN 1 ELSE 0 END DESC, id DESC
+       LIMIT 30
+     ) recent
+     ORDER BY created_at ASC, turn_index ASC,
+              CASE WHEN role = 'user' THEN 0 ELSE 1 END ASC, id ASC`,
     [session.id]
   );
 
@@ -299,6 +307,10 @@ export async function runGenieTurn(params: {
     role: r.role,
     content: r.content,
   }));
+  const toolResultHistory = buildRecentToolResultMessage(
+    historyRows.map((row) => row.tool_calls)
+  );
+  if (toolResultHistory) modelMessages.unshift(toolResultHistory);
 
   const tools = buildGenieTools({
     user,

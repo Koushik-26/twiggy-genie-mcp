@@ -65,6 +65,23 @@ describe("M3 TDD: service layer & guardrails", () => {
     }
   });
 
+  it("returns empty restaurant descriptions in search and menu results", async () => {
+    const user = await makeUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+    });
+
+    const search = await searchRestaurants(user, { limit: 3 });
+    expect(search.restaurants.length).toBeGreaterThan(0);
+    expect(search.restaurants.every((restaurant) => restaurant.description === "")).toBe(
+      true
+    );
+
+    const menu = await getMenu(user, { restaurant_id: "R001" });
+    expect(menu.restaurant.description).toBe("");
+  });
+
   it("enforces every diet type: jain, veg, eggetarian, nonveg", async () => {
     const jainUser = await makeUser({ diet: "jain", allergens: [], city: "Bengaluru" });
     const vegUser = await makeUser({ diet: "veg", allergens: [], city: "Bengaluru" });

@@ -21,6 +21,7 @@ import {
   Utensils,
   X,
 } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 import {
   api,
   type CartSnapshot,
@@ -31,6 +32,7 @@ import {
   type TrackedOrder,
   type UserProfile,
 } from "./api.js";
+import { hideDishIds } from "./chatText.js";
 
 const CITIES = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"];
 
@@ -870,10 +872,6 @@ function App() {
           <div className="chat-scroll">
             <div aria-live="polite" className="chat-inner">
               <div className="conversation-heading">
-                <div>
-                  <p className="eyebrow">YOUR FOOD, YOUR CALL</p>
-                  <h1>{messages.length ? "Your conversation" : "What sounds good?"}</h1>
-                </div>
                 {!loadingSession && (
                   <span className="session-status">
                     <span className="status-dot" />
@@ -936,10 +934,12 @@ function App() {
                           </span>
                           <span>Genie</span>
                         </div>
-                        {message.content && (
-                          <div className="msg-bubble assistant">{message.content}</div>
-                        )}
                         <ToolTrace calls={message.tool_calls} />
+                        {message.content && (
+                          <div className="msg-bubble assistant">
+                            <ReactMarkdown>{hideDishIds(message.content)}</ReactMarkdown>
+                          </div>
+                        )}
                       </>
                     )}
                   </motion.article>

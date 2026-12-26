@@ -74,10 +74,25 @@ export const UpdateProfileInputSchema = z
   );
 
 function normalizeAllergens(list: string[]): string[] {
+  const aliases: Record<string, string[]> = {
+    peanuts: ["peanut"],
+    eggs: ["egg"],
+    milk: ["dairy"],
+    lactose: ["dairy"],
+    wheat: ["gluten"],
+    "tree nut": ["tree_nut"],
+    "tree nuts": ["tree_nut"],
+    nuts: ["peanut", "tree_nut"],
+    soya: ["soy"],
+    prawns: ["shellfish"],
+    shrimp: ["shellfish"],
+  };
   const cleaned = list
     .map((a) => a.trim().toLowerCase())
     .filter((a) => a.length > 0);
-  return Array.from(new Set(cleaned)).sort();
+  return Array.from(
+    new Set(cleaned.flatMap((allergen) => aliases[allergen] ?? [allergen]))
+  ).sort();
 }
 
 function hashPassword(password: string): string {

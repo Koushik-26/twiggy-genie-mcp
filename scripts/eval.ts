@@ -65,6 +65,16 @@ function getLimit(args: string[], count: number): number {
   return value;
 }
 
+function getDelay(args: string[]): number {
+  const index = args.indexOf("--delay");
+  if (index < 0) return 0;
+  const value = Number(args[index + 1]);
+  if (!Number.isSafeInteger(value) || value < 0 || value > 2_147_483_647) {
+    throw new Error("--delay must be an integer from 0 to 2147483647 milliseconds.");
+  }
+  return value;
+}
+
 function readCostRate(name: string): number | null {
   const raw = process.env[name];
   if (raw === undefined || raw.trim() === "") return null;
@@ -349,13 +359,15 @@ function expectationChecks(
 
 async function main() {
   if (process.argv.includes("--help")) {
-    console.log("Usage: npm run eval -- [--limit 1..40]");
+    console.log("Usage: npm run eval -- [--limit 1..40] [--delay <ms>]");
     console.log(
-      "Optional cost rates: EVAL_INPUT_COST_PER_MILLION_USD and EVAL_OUTPUT_COST_PER_MILLION_USD."
+      "Use --delay <ms> to wait between intents. Optional cost rates: EVAL_INPUT_COST_PER_MILLION_USD and EVAL_OUTPUT_COST_PER_MILLION_USD."
     );
     return;
   }
 
+  const args = process.argv.slice(2);
+  const delay = getDelay(args);
   const env = getEnv();
   const apiKey = {
     google: env.GOOGLE_GENERATIVE_AI_API_KEY,
@@ -373,7 +385,7 @@ async function main() {
     await readFile(path.join(root, "data/twiggy_genie_v1/intents.json"), "utf8")
   ) as unknown;
   const intents = IntentsSchema.parse(rawIntents);
-  const limit = getLimit(process.argv.slice(2), intents.length);
+  const limit = getLimit(args, intents.length);
   const run = intents.slice(0, limit);
   const restaurants = JSON.parse(
     await readFile(path.join(root, "data/twiggy_genie_v1/dishes.json"), "utf8")
@@ -411,7 +423,10 @@ async function main() {
   let rateLimitErrors = 0;
 
   try {
-    for (const intent of run) {
+    for (const [intentIndex, intent] of run.entries()) {
+      if (intentIndex > 0 && delay > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
       const startedAt = performance.now();
       const observation: Observation = {
         text: "",

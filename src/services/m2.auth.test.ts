@@ -117,6 +117,61 @@ describe("M2: signup/login, profile, and POST /api/eval/token", () => {
     expect(revokedProfile.status).toBe(401);
   });
 
+  it("normalizes common allergen aliases when saving profiles", async () => {
+    const signupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: `allergens_${Date.now()}@example.com`,
+        password: "supersecretpassword",
+        name: "Allergen Test",
+        city: "Bengaluru",
+        allergens: [
+          "peanuts",
+          "EGGS",
+          "milk",
+          "lactose",
+          "wheat",
+          "tree nut",
+          "tree nuts",
+          "nuts",
+          "soya",
+          "prawns",
+          "shrimp",
+        ],
+      }),
+    });
+    expect(signupRes.status).toBe(201);
+    const signupBody = (await signupRes.json()) as {
+      token: string;
+      user: { id: string; allergens: string[] };
+    };
+    createdUserIds.push(signupBody.user.id);
+    expect(signupBody.user.allergens).toEqual([
+      "dairy",
+      "egg",
+      "gluten",
+      "peanut",
+      "shellfish",
+      "soy",
+      "tree_nut",
+    ]);
+
+    const patchRes = await fetch(`${baseUrl}/api/profile`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${signupBody.token}`,
+      },
+      body: JSON.stringify({ allergens: ["Nuts"] }),
+    });
+    expect(patchRes.status).toBe(200);
+    const patched = (await patchRes.json()) as {
+      user: { allergens: string[] };
+    };
+    expect(patched.user.allergens).toEqual(["peanut", "tree_nut"]);
+  });
+
   it("enforces bearer auth on /api/profile and updates diet, allergens, city coords, and budget", async () => {
     const unauth = await fetch(`${baseUrl}/api/profile`);
     expect(unauth.status).toBe(401);
