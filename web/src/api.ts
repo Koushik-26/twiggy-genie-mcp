@@ -50,6 +50,7 @@ export interface CartSnapshot {
 export interface OrderPreview {
   confirmation_id: string;
   expires_at: string;
+  cart_version: number;
   restaurant: { id: string; name: string; city: string };
   items: Array<{
     dish_id: string;
@@ -62,6 +63,7 @@ export interface OrderPreview {
     subtotal: number;
     delivery_fee: number;
     total: number;
+    currency: "INR";
     user_budget: number | null;
   };
   eta: { prep_minutes: number; travel_minutes: number; total_minutes: number };
@@ -97,6 +99,44 @@ export interface TrackedOrder {
   timeline?: Array<{ status: string; reached: boolean; at: string | null }>;
 }
 
+export interface ChatToolCall {
+  id?: string;
+  name: string;
+  input: unknown;
+  ok: boolean;
+  output: unknown;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  tool_calls: ChatToolCall[];
+  turn_index: number;
+  created_at?: string;
+}
+
+export type ChatEvent =
+  | {
+      type: "session";
+      session_id: string;
+      turn_index: number;
+      confirmation_step?: 1 | 2 | null;
+    }
+  | { type: "text-delta"; delta: string }
+  | { type: "tool-call"; id: string; name: string; input: unknown }
+  | { type: "tool-result"; id: string; name: string; ok: boolean; output: unknown }
+  | { type: "cart-update"; cart: CartSnapshot }
+  | { type: "preview-update"; preview: OrderPreview }
+  | { type: "order-update"; order: unknown }
+  | { type: "error"; code: string; message: string }
+  | {
+      type: "done";
+      text: string;
+      tool_calls: ChatToolCall[];
+      usage: { inputTokens: number; outputTokens: number; totalTokens: number };
+    };
+
 async function apiFetch<T>(
   path: string,
   token: string | null,
@@ -120,6 +160,41 @@ async function apiFetch<T>(
   return data;
 }
 
+async function consumeSse<T>(
+  response: Response,
+  onEvent: (event: T) => void
+): Promise<void> {
+  if (!response.body) {
+    throw new Error("The server did not provide a response stream.");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const consumeBlock = (block: string) => {
+    const data = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (data) onEvent(JSON.parse(data) as T);
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    let boundary = buffer.search(/\r?\n\r?\n/);
+    while (boundary >= 0) {
+      const separator = buffer.slice(boundary).match(/^\r?\n\r?\n/)?.[0] ?? "\n\n";
+      consumeBlock(buffer.slice(0, boundary));
+      buffer = buffer.slice(boundary + separator.length);
+      boundary = buffer.search(/\r?\n\r?\n/);
+    }
+    if (done) break;
+  }
+  if (buffer.trim()) consumeBlock(buffer);
+}
+
 export const api = {
   signup: (body: {
     email: string;
@@ -139,6 +214,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  logout: (token: string) =>
+    apiFetch<{ ok: true }>("/api/auth/logout", token, { method: "POST" }),
 
   evalToken: (body: {
     diet: Diet;
@@ -168,22 +246,38 @@ export const api = {
       ok: true;
       session_id: string;
       turn_index: number;
-      messages: Array<{
-        id: string;
-        role: "user" | "assistant";
-        content: string;
-        tool_calls: Array<{
-          name: string;
-          input: unknown;
-          ok: boolean;
-          output: unknown;
-        }>;
-      }>;
+      messages: ChatMessage[];
       cart: CartSnapshot;
     }>(
       `/api/chat/session${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`,
       token
     ),
+
+  streamChat: async (
+    token: string,
+    body: {
+      message: string;
+      session_id?: string;
+      confirm_action?: { confirmation_id: string; step: 1 | 2 };
+    },
+    onEvent: (event: ChatEvent) => void
+  ) => {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const data = (await response.json()) as {
+        error?: { message?: string };
+      };
+      throw new Error(data.error?.message || `Chat request failed (${response.status})`);
+    }
+    await consumeSse(response, onEvent);
+  },
 
   resetChat: (token: string) =>
     apiFetch<{ ok: true; session_id: string }>("/api/chat/reset", token, {
@@ -233,4 +327,5 @@ export const api = {
         body: JSON.stringify({ reason: "Cancelled by user" }),
       }
     ),
+
 };

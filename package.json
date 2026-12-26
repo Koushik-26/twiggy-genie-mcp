@@ -5,13 +5,16 @@
   "type": "module",
   "scripts": {
     "build:server": "tsc -p tsconfig.json",
-    "build:client": "vite build",
-    "build": "npm run build:server && npm run build:client",
+    "typecheck:client": "tsc -p tsconfig.client.json",
+    "typecheck:eval": "tsc -p tsconfig.eval.json",
+    "build:client": "npm run typecheck:client && vite build",
+    "build": "npm run build:server && npm run typecheck:eval && npm run build:client",
     "dev": "tsx watch src/server.ts",
     "dev:client": "vite",
     "start": "node dist/server.js",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "eval": "tsx scripts/eval.ts",
     "test": "vitest run"
   },
   "dependencies": {

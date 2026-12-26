@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express, { type Request, type Response, type NextFunction } from "express";
 import { ZodError } from "zod";
 import { getPool } from "./db/pool.js";
@@ -24,6 +27,28 @@ export function createApp() {
   app.use("/api", createCommerceRouter());
   app.use("/api", createChatRouter());
   app.use(createMcpRouter());
+
+  const clientDirectory = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../dist/client"
+  );
+  if (existsSync(clientDirectory)) {
+    app.use(express.static(clientDirectory, { index: false }));
+    app.get("*", (req, res, next) => {
+      if (
+        req.path === "/api" ||
+        req.path.startsWith("/api/") ||
+        req.path === "/mcp" ||
+        req.path.startsWith("/mcp/")
+      ) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(clientDirectory, "index.html"), (err) => {
+        if (err) next(err);
+      });
+    });
+  }
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof AppError) {

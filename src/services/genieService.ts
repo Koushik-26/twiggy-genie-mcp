@@ -35,7 +35,12 @@ import {
 } from "./orderService.js";
 
 export type GenieStreamEvent =
-  | { type: "session"; session_id: string; turn_index: number }
+  | {
+      type: "session";
+      session_id: string;
+      turn_index: number;
+      confirmation_step: 1 | 2 | null;
+    }
   | { type: "text-delta"; delta: string }
   | { type: "tool-call"; id: string; name: string; input: unknown }
   | { type: "tool-result"; id: string; name: string; ok: boolean; output: unknown }
@@ -274,6 +279,7 @@ export async function runGenieTurn(params: {
     type: "session",
     session_id: session.id,
     turn_index: turnInfo.turnIndex,
+    confirmation_step: turnInfo.recordedStep,
   });
 
   // Load recent conversation history for context

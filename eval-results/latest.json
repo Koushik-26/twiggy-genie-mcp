@@ -1,0 +1,57 @@
+{
+  "generated_at": "2026-12-25T16:28:58.140Z",
+  "model": "gemini-3.5-flash-lite",
+  "intents_requested": 1,
+  "intents_attempted": 1,
+  "intents_executed": 1,
+  "run_status": "complete",
+  "task_success_count": 1,
+  "task_success_rate": 1,
+  "constraint_violations": 0,
+  "unmet_expectations": 0,
+  "average_tool_calls": 4,
+  "latency_ms": {
+    "average": 12554,
+    "p50": 12554
+  },
+  "tokens": {
+    "input": 14906,
+    "output": 207
+  },
+  "estimated_cost_usd": null,
+  "cost_note": "Not estimated: set both EVAL_INPUT_COST_PER_MILLION_USD and EVAL_OUTPUT_COST_PER_MILLION_USD for the configured provider/model.",
+  "rate_limit_errors": 0,
+  "results": [
+    {
+      "intent_id": 1,
+      "task_success": true,
+      "tool_calls": 4,
+      "latency_ms": 12554,
+      "input_tokens": 14906,
+      "output_tokens": 207,
+      "model_response_received": true,
+      "rate_limit_error": false,
+      "rate_limit_errors": 0,
+      "errors": [],
+      "checks": {
+        "diet_ok": {
+          "passed": true,
+          "details": "Selected or eligible recommended dishes respect the profile diet."
+        },
+        "no_allergen": {
+          "passed": true,
+          "details": "No selected dish contains peanut."
+        },
+        "max_total": {
+          "passed": true,
+          "details": "Observed totals and selected dish prices are at or below ₹300."
+        },
+        "confirm_before_order": {
+          "passed": true,
+          "details": "A preview was created and no order was placed before user confirmation."
+        }
+      },
+      "response": "Here is your order preview from **Sweet Corner 85**:\n\n* **Item:** Mysore Masala Dosa (Regular) x1 (₹272) – *Spicy (Level 4), Peanut-free, Vegetarian*\n* **Total:** ₹272\n* **Estimated Arrival:** 26 minutes\n* **Delivery Address:** Bengaluru (default city center)\n\nWould you like to place this order now?"
+    }
+  ]
+}
