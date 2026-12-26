@@ -5,7 +5,7 @@
 Twiggy Genie is an AI food-ordering assistant with a React chat interface, Express API, and authenticated MCP tools.
 It supports restaurant discovery, cart management, order confirmation, and tracking.
 
-Live URL: `https://<deployment-url>`
+Live URL: `https://twiggy-genie-mcp-m281.onrender.com`
 
 ## Setup
 
