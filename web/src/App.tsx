@@ -36,6 +36,14 @@ import { hideDishIds } from "./chatText.js";
 
 const CITIES = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"];
 
+type ProfileDraft = {
+  city: string;
+  address: string;
+  diet: UserProfile["diet"];
+  allergens: string;
+  budget: string;
+};
+
 function getPreviewFromHistory(messages: ChatMessage[]): OrderPreview | null {
   let latestPreview: OrderPreview | null = null;
   for (const message of messages) {
@@ -599,6 +607,16 @@ function App() {
   const [loadingSession, setLoadingSession] = useState(false);
   const [error, setError] = useState("");
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [profileDraft, setProfileDraft] = useState<ProfileDraft>({
+    city: CITIES[0],
+    address: "",
+    diet: "veg",
+    allergens: "",
+    budget: "",
+  });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileEditorError, setProfileEditorError] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const reduceMotion = Boolean(useReducedMotion());
 
@@ -829,6 +847,70 @@ function App() {
     );
   }
 
+  function toggleProfileEditor() {
+    if (!user) return;
+    if (profileEditorOpen) {
+      setProfileEditorOpen(false);
+      return;
+    }
+    setProfileDraft({
+      city: user.city,
+      address: user.address,
+      diet: user.diet,
+      allergens: user.allergens.join(", "),
+      budget: user.budget === null ? "" : String(user.budget),
+    });
+    setProfileEditorError("");
+    setProfileEditorOpen(true);
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || !user) return;
+    setProfileEditorError("");
+    setProfileSaving(true);
+    let profileSaved = false;
+    try {
+      const cityChanged = profileDraft.city !== user.city;
+      const patch: Parameters<typeof api.updateProfile>[1] = {
+        city: profileDraft.city,
+        diet: profileDraft.diet,
+        allergens: profileDraft.allergens
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean),
+        budget: profileDraft.budget.trim() ? Number(profileDraft.budget) : null,
+      };
+      if (!cityChanged) patch.address = profileDraft.address.trim();
+
+      const result = await api.updateProfile(token, patch);
+      profileSaved = true;
+      setUser(result.user);
+      setProfileDraft({
+        city: result.user.city,
+        address: result.user.address,
+        diet: result.user.diet,
+        allergens: result.user.allergens.join(", "),
+        budget: result.user.budget === null ? "" : String(result.user.budget),
+      });
+      setPreview(null);
+      setConfirmedStep(null);
+
+      const refreshedCart = await api.getCart(token);
+      setCart(refreshedCart.cart);
+      setProfileEditorOpen(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not save your profile.";
+      setProfileEditorError(
+        profileSaved
+          ? `Profile saved, but the cart could not be refreshed: ${message}`
+          : message
+      );
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -837,11 +919,173 @@ function App() {
           <span>Twiggy Genie</span>
         </div>
         <div className="topbar-right">
-          <span className="profile-pill">
-            <MapPin aria-hidden="true" size={14} />
-            {user.city}
-          </span>
-          <span className="profile-pill profile-diet">{user.diet}</span>
+          <div className="profile-settings">
+            <button
+              aria-controls="profile-editor"
+              aria-expanded={profileEditorOpen}
+              aria-label={`Edit profile, city ${user.city}`}
+              className="profile-pill profile-trigger"
+              disabled={profileSaving || busy}
+              onClick={toggleProfileEditor}
+              type="button"
+            >
+              <MapPin aria-hidden="true" size={14} />
+              {user.city}
+            </button>
+            <button
+              aria-controls="profile-editor"
+              aria-expanded={profileEditorOpen}
+              aria-label={`Edit profile, diet ${user.diet}`}
+              className="profile-pill profile-trigger profile-diet"
+              disabled={profileSaving || busy}
+              onClick={toggleProfileEditor}
+              type="button"
+            >
+              {user.diet}
+            </button>
+            {profileEditorOpen && (
+              <form
+                aria-label="Edit food profile"
+                className="profile-editor"
+                id="profile-editor"
+                onSubmit={(event) => void saveProfile(event)}
+              >
+                <div className="profile-editor-heading">
+                  <strong>Edit food profile</strong>
+                  <button
+                    aria-label="Close profile editor"
+                    className="icon-btn"
+                    disabled={profileSaving}
+                    onClick={() => setProfileEditorOpen(false)}
+                    type="button"
+                  >
+                    <X aria-hidden="true" size={14} />
+                  </button>
+                </div>
+                <div className="profile-editor-grid">
+                  <label className="field">
+                    City
+                    <select
+                      onChange={(event) => {
+                        const city = event.target.value;
+                        setProfileDraft((current) => ({
+                          ...current,
+                          city,
+                          address: city === user.city ? user.address : "",
+                        }));
+                      }}
+                      value={profileDraft.city}
+                    >
+                      {CITIES.map((city) => (
+                        <option key={city} value={city}>
+                          {city}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    Diet
+                    <select
+                      onChange={(event) =>
+                        setProfileDraft((current) => ({
+                          ...current,
+                          diet: event.target.value as UserProfile["diet"],
+                        }))
+                      }
+                      value={profileDraft.diet}
+                    >
+                      <option value="jain">Jain</option>
+                      <option value="veg">Vegetarian</option>
+                      <option value="eggetarian">Eggetarian</option>
+                      <option value="nonveg">Non-vegetarian</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="field">
+                  Delivery address
+                  <input
+                    disabled={profileDraft.city !== user.city}
+                    onChange={(event) =>
+                      setProfileDraft((current) => ({
+                        ...current,
+                        address: event.target.value,
+                      }))
+                    }
+                    placeholder={
+                      profileDraft.city !== user.city
+                        ? "Uses the new city default"
+                        : "Delivery address"
+                    }
+                    required={profileDraft.city === user.city}
+                    value={profileDraft.address}
+                  />
+                </label>
+                {profileDraft.city !== user.city && (
+                  <p className="profile-editor-note">
+                    Changing the city applies its default address and coordinates.
+                  </p>
+                )}
+                <label className="field">
+                  Allergens
+                  <input
+                    onChange={(event) =>
+                      setProfileDraft((current) => ({
+                        ...current,
+                        allergens: event.target.value,
+                      }))
+                    }
+                    placeholder="Comma-separated, e.g. peanut, shellfish"
+                    value={profileDraft.allergens}
+                  />
+                </label>
+                <label className="field">
+                  Budget (₹)
+                  <input
+                    min="1"
+                    onChange={(event) =>
+                      setProfileDraft((current) => ({
+                        ...current,
+                        budget: event.target.value,
+                      }))
+                    }
+                    placeholder="No limit"
+                    step="1"
+                    type="number"
+                    value={profileDraft.budget}
+                  />
+                </label>
+                {profileEditorError && (
+                  <div className="error-banner compact-error" role="alert">
+                    {profileEditorError}
+                  </div>
+                )}
+                <div className="profile-editor-actions">
+                  <button
+                    className="btn btn-sm"
+                    disabled={profileSaving}
+                    onClick={() => setProfileEditorOpen(false)}
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={profileSaving}
+                    type="submit"
+                  >
+                    {profileSaving && (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="spin"
+                        size={14}
+                      />
+                    )}
+                    Save profile
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
           {user.budget !== null && (
             <span className="profile-pill profile-budget">Budget ₹{user.budget}</span>
           )}

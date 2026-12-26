@@ -284,6 +284,9 @@ export const api = {
       method: "POST",
     }),
 
+  getCart: (token: string) =>
+    apiFetch<{ ok: true; cart: CartSnapshot }>("/api/cart", token),
+
   updateCartItem: (token: string, dishId: string, quantity: number) =>
     apiFetch<{ ok: true; cart: CartSnapshot }>(
       `/api/cart/items/${encodeURIComponent(dishId)}`,
